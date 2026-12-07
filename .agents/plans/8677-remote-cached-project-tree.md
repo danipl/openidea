@@ -255,3 +255,54 @@ Refresh: files added/removed/renamed on the server while closed → preview show
 "Refreshing…", then the live names, expansion kept. Remove from Recent (`forgetRemote`) deleted the file.
 Screenshots: scratchpad `before-{light,dark}.png`, `after-1-preview-{light,dark}.png`, `after-2-live-{light,dark}.png`.
 Found on the way: the trust prompt during a remote open could not be answered on the old base; fixed upstream by #8311 (branch rebased).
+
+---
+
+## Scope amendment (2026-12-07): Remote Host tool window
+
+The owner's intent was the Remote Host tool window (deployment server browser, `src/features/deployment/`),
+not only the Project view of SSH projects. This adds it as a second part of the initiative.
+
+### What happens today (code read on `65e9f23df`)
+
+- `useDeployment.trees[server]` (`store.ts`) holds root, listings and expanded folders **in memory only**.
+- Each time the window shows a server in a new app session, `RemoteHostView` calls `ensureRoot`
+  (`remoteHost.ts:52`): `deployServerRoot` (connect, resolve root, mappings), then `remoteList(root)`.
+  The view shows only "Connecting…" until both answer. Expanded folders are forgotten between sessions,
+  so each one costs another `remoteList` when the user opens it again.
+- Refresh (`refreshAll`, `remoteHost.ts:73`) first **clears all listings**, so the tree goes blank and
+  rebuilds folder by folder: this also reads as "slow".
+
+### Design (reuses the #8677 cache)
+
+- Same desktop commands and file format: `remote_tree_cache_{read,write,delete}` with
+  `location = "deploy:" + server id + ":" + hash(sourceKey)`. `sourceKey` already covers connection,
+  root path, mappings and project root, so another server config or project never reads a wrong cache.
+  `RemoteEntry` ↔ `RemoteTreeEntry` mapping (isDir/isSymlink → kind; mtime seconds ↔ ms; permissions
+  kept as an optional field: one new optional field in `RemoteTreeEntry`, format version stays 1).
+- Show: when the window shows a server whose tree is empty in memory, read the cache; if found, seed
+  root, listings and expanded at once with the status line "Cached from {time} · Connecting…".
+- Reconcile: after `deployServerRoot`, if the resolved root equals the cached root, re-read the cached
+  folders in one batch and replace them in place (expansion and selection kept); otherwise drop the
+  cache and load as today.
+- Refresh no longer clears listings first: it re-reads in place (fixes the blank flash).
+- While cached: New Folder, Rename, Delete, Upload, drop and Sync are disabled (guard in `remoteHost.ts`
+  operations and the view's toolbar/menu); Open/Download wait for the connection.
+- Persist: debounced 2 s on listings/expanded changes; also persists expansion across sessions (new).
+- Removal: deleting a deployment server (settings apply) and Invalidate Caches (`index/`).
+- Failure: connection error keeps the cached tree, marked "Not connected", with the existing Retry.
+
+### Delivery
+
+CLAUDE.md asks for one problem per PR. Proposed: a second issue ("Remote Host: show the cached tree
+while the server connects") and branch `feat/<n>-remote-host-cached-tree`, stacked on
+`feat/8677-remote-cached-project-tree` (it reuses its Rust commands), PR opened after #8677's.
+
+### Tasks (Remote Host)
+
+- [ ] R1 Rust: optional `permissions` in `RemoteTreeEntry`; test that version-1 files without it still read. Verify: `cargo test -p openidea --lib remote_tree_cache`.
+- [ ] R2 `deployment/remoteCache.ts`: key, mapping, read/seed, debounced persist, delete on server removal. Verify: vitest.
+- [ ] R3 `remoteHost.ts`: seed in `ensureRoot`, reconcile after root resolve, in-place `refreshAll`, guards while cached. Verify: `remoteHost.test.ts` (seed, reconcile added/removed/renamed, other root drops cache, refresh keeps rows).
+- [ ] R4 `RemoteHostView.tsx`: status line (reuse the #8677 strings), disabled actions while cached. Verify: component test.
+- [ ] R5 Settings: deleting a deployment server deletes its caches. Verify: staging test.
+- [ ] R6 Checks + runtime: loopback sshd as an SFTP deployment server; time to first row before/after; screenshots Light/Dark.
