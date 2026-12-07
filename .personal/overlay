@@ -1,0 +1,6 @@
+# Paths of dani/main that `make link` shows in other worktrees of this repository, as symlinks
+# git ignores there. One path per line, relative to the repository root.
+Makefile
+.agents/sdlc.yaml
+.agents/plans
+openspec

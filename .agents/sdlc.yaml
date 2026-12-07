@@ -1,0 +1,95 @@
+version: 1
+
+project:
+  name: "OpenIDEA"
+  summary: >
+    Rust + Tauri 2 desktop IDE with multi-language code intelligence, aimed at people who know
+    IntelliJ IDEA. Backend crates under crates/ide-*, React frontend under src/, remote
+    development through the openidea-server binary.
+  roles: [developer, plugin-author, maintainer]
+  artifact_language: "English"
+
+repo:
+  host: github
+  slug: "l0ng-ai/openidea"          # upstream; PRs are opened from the fork
+  remote: origin                     # = danipl/openidea (fork)
+  fork_owner: "danipl"               # gh pr create --repo l0ng-ai/openidea --head danipl:<branch>
+  default_branch: main
+  branch_pattern: "{type}/{slug}-{n}"
+  branch_types: [feat, fix, perf, refactor, docs, test, ci, chore]
+  commit_pattern: "{type}({scope}): {summary}"
+  pr_title_pattern: "{type}({scope}): {title}"
+  pr_template: ".github/pull_request_template.md"
+  merge_method: squash
+  self_merge: false                  # maintainers merge; never merge from these skills
+
+tracker:
+  type: github
+  key_prefix: "GH"
+  issue_url: "https://github.com/l0ng-ai/openidea/issues/{n}"
+  github:
+    repo: "l0ng-ai/openidea"
+    epic_label: ""
+    type_labels: { bug: "bug", feature: "enhancement", task: "enhancement" }
+    stage_mode: none
+    use_sub_issues: false
+    decision_label: "needs-decision"
+
+adr:
+  location: none
+
+openspec:
+  enabled: false
+
+layers:
+  - { code: BE,      desc: "crates/ide-* domain crates, ide-host ops/commands" }
+  - { code: IPC,     desc: "src-tauri glue, src/bindings.ts (pnpm gen:bindings)" }
+  - { code: FE,      desc: "src/features/*, src/ui, src/platform" }
+  - { code: PLUGIN,  desc: "wit/, plugins/" }
+  - { code: TEST,    desc: "e2e/, smoke/, evals/, fixtures/" }
+  - { code: DOCS,    desc: "docs/ (Mintlify, en + zh)" }
+
+commands:
+  format: ["cargo fmt --all", "pnpm format"]
+  format_check: ["cargo fmt --all --check", "pnpm format:check"]
+  lint: ["cargo clippy -p {crate} --all-targets -- -D warnings", "pnpm lint", "pnpm knip"]
+  typecheck: ["pnpm typecheck"]
+  test: ["cargo nextest run -p {crate}", "pnpm vitest run {paths}"]
+  build: ["pnpm build"]
+
+rules:
+  invariants:
+    - "IPC uses 0-based lines and UTF-16 columns/offsets (ide-core::text)."
+    - "Every command returns IdeResult<T> and is declared once with #[command]/#[desktop_command] plus its domain! list."
+    - "src/bindings.ts is generated (pnpm gen:bindings) and never edited by hand."
+    - "Frontend features never import each other; they talk through actions, contributions and services."
+    - "Long work never blocks the UI thread or a Tauri command thread and honours CancellationToken."
+    - "New frontend regexes run on WebKit (no lookbehind)."
+  data_model:
+    - "Persisted settings stay readable from data the previous version wrote (serde default)."
+  ui:
+    - "CSS Modules + tokens only; no hex literals; icons from src/ui/icons.tsx, never emoji."
+    - "Every user-visible string is in both src/platform/locales/text/en.json and zh.json."
+    - "Icon-only buttons have aria-label and a tooltip; everything works from the keyboard."
+    - "Changing a default behaviour or page layout needs a maintainer decision (needs-decision) first."
+  grill_branches:
+    - "IntelliJ parity: which IntelliJ IDEA behaviour, name, place and shortcut does this match?"
+    - "Remote development: does it work when the project runs through openidea-server?"
+    - "Themes and sizes: Islands Light and Dark, narrow tool windows, long translated strings."
+    - "PR evidence: which row of the CLAUDE.md evidence table applies?"
+  related_skills:
+    - "any UI or runtime change -> verify"
+    - "opening a PR -> pr"
+
+review:
+  i18n:
+    enabled: false                   # textCatalog.test.ts enforces en/zh
+
+manual_test:
+  dev_doc: "docs/en/contribute/setup.mdx"
+  start: "pnpm tauri dev"
+  status: "pnpm dev:status"
+  forbidden_commands: ["pkill openidea", "pnpm test -- <path>"]
+
+release:
+  enabled: false                     # maintainers tag v* releases upstream
