@@ -300,9 +300,15 @@ while the server connects") and branch `feat/<n>-remote-host-cached-tree`, stack
 
 ### Tasks (Remote Host)
 
-- [ ] R1 Rust: optional `permissions` in `RemoteTreeEntry`; test that version-1 files without it still read. Verify: `cargo test -p openidea --lib remote_tree_cache`.
-- [ ] R2 `deployment/remoteCache.ts`: key, mapping, read/seed, debounced persist, delete on server removal. Verify: vitest.
-- [ ] R3 `remoteHost.ts`: seed in `ensureRoot`, reconcile after root resolve, in-place `refreshAll`, guards while cached. Verify: `remoteHost.test.ts` (seed, reconcile added/removed/renamed, other root drops cache, refresh keeps rows).
-- [ ] R4 `RemoteHostView.tsx`: status line (reuse the #8677 strings), disabled actions while cached. Verify: component test.
-- [ ] R5 Settings: deleting a deployment server deletes its caches. Verify: staging test.
-- [ ] R6 Checks + runtime: loopback sshd as an SFTP deployment server; time to first row before/after; screenshots Light/Dark.
+- [x] R1 Rust: optional `permissions` in `RemoteTreeEntry`; test that version-1 files without it still read. Verify: `cargo test -p openidea --lib remote_tree_cache`.
+- [x] R2 `deployment/remoteCache.ts`: key, mapping, read/seed, debounced persist, delete on server removal. Verify: vitest.
+- [x] R3 `remoteHost.ts`: seed in `ensureRoot`, reconcile after root resolve, in-place `refreshAll`, guards while cached. Verify: `remoteHost.test.ts` (seed, reconcile added/removed/renamed, other root drops cache, refresh keeps rows).
+- [x] R4 `RemoteHostView.tsx`: status line (reuse the #8677 strings), disabled actions while cached. Verify: component test.
+- [x] R5 Settings: deleting a deployment server deletes its caches. Verify: staging test.
+- [x] R6 Checks + runtime: loopback sshd as an SFTP deployment server; time to first row before/after; screenshots Light/Dark.
+
+### Delivery status (2026-12-07)
+
+- PRs (draft): l0ng-ai/openidea#8697 (#8677), l0ng-ai/openidea#8698 (#8688, stacked on #8697).
+- Screenshots: fork branch `dani/pr-assets` (797769b1).
+- Both merged into dani/main for the dogfood build.
