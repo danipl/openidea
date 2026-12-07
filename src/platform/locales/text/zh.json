@@ -12887,5 +12887,6 @@
   "{done}/{total} steps": "{done}/{total} 步",
   "Cached from {time} · Connecting…": "缓存于 {time} · 正在连接…",
   "Cached from {time} · Refreshing…": "缓存于 {time} · 正在刷新…",
-  "Opens when connected": "连接后打开"
+  "Opens when connected": "连接后打开",
+  "Cached from {time} · Not connected": "缓存于 {time} · 未连接"
 }

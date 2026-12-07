@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { executeAction } from "@/platform/actions";
+import { formatDateTime } from "@/platform/dateFormat";
 import type { RemoteEntry } from "@/platform/ipc";
 import { useTx } from "@/platform/i18n";
 import { useWorkflowSettings } from "@/platform/workflowSettings";
@@ -70,7 +71,8 @@ export function RemoteHostView() {
     for (const list of Object.values(tree.listings)) for (const e of list) map.set(e.path, e);
     return map;
   }, [tree.listings]);
-  const uploadFolder = useRemoteUploadDrop(view, server ?? null, tree.error ? null : tree.root, byPath);
+  // A cached tree takes no uploads until the server answers.
+  const uploadFolder = useRemoteUploadDrop(view, server ?? null, tree.error || tree.cached ? null : tree.root, byPath);
 
   if (!servers.length || !server)
     return (
@@ -84,10 +86,13 @@ export function RemoteHostView() {
     );
 
   const roots = tree.root ? tree.listings[tree.root] : undefined;
+  const live = !tree.cached;
+  const time = tree.cached ? formatDateTime(new Date(tree.cached.savedAtMs)) : "";
+  const cachedText = tree.error ? tx`Cached from ${time} · Not connected` : tx`Cached from ${time} · Connecting…`;
   const syncWithLocal = (path: string) => void executeAction("deployment.syncWithLocal", { server: server.id, path });
   // The toolbar's Sync with Local… works on the one selected entry, else on the root.
   const toolbarSyncPath = selected.size === 1 ? [...selected][0]! : selected.size ? null : tree.root;
-  const toolbarSyncMapped = !!toolbarSyncPath && !!localPathForRemote(toolbarSyncPath, tree.mappings);
+  const toolbarSyncMapped = live && !!toolbarSyncPath && !!localPathForRemote(toolbarSyncPath, tree.mappings);
 
   const menuFor = (node: RemoteEntry | null, selection: Set<string>): MenuItem[] => {
     const picked = [...selection].map((p) => byPath.get(p)).filter((e): e is RemoteEntry => !!e);
@@ -104,14 +109,14 @@ export function RemoteHostView() {
         id: "upload",
         label: "Upload Files…",
         icon: "export",
-        disabled: !target,
+        disabled: !live || !target,
         run: () => target && void executeAction("deployment.uploadFiles", { server: server.id, target }),
       },
       {
         id: "uploadFolder",
         label: "Upload Folder…",
         icon: "folder",
-        disabled: !target,
+        disabled: !live || !target,
         run: () => target && void executeAction("deployment.uploadFolder", { server: server.id, target }),
       },
       {
@@ -137,7 +142,7 @@ export function RemoteHostView() {
         id: "syncWithLocal",
         label: "Sync with Local…",
         icon: "diff",
-        disabled: !syncPath || !localPathForRemote(syncPath, tree.mappings),
+        disabled: !live || !syncPath || !localPathForRemote(syncPath, tree.mappings),
         run: () => syncPath && syncWithLocal(syncPath),
       },
       ...(server.kind === "sftp" && server.sshConfig
@@ -157,16 +162,21 @@ export function RemoteHostView() {
         id: "newFolder",
         label: "New Folder…",
         icon: "folder",
-        disabled: !folder,
+        disabled: !live || !folder,
         run: () => folder && void newFolder(server, folder),
       },
-      { id: "rename", label: "Rename…", disabled: !single, run: () => single && void renameEntry(server, single) },
+      {
+        id: "rename",
+        label: "Rename…",
+        disabled: !live || !single,
+        run: () => single && void renameEntry(server, single),
+      },
       {
         id: "delete",
         label: "Delete…",
         icon: "trash",
         danger: true,
-        disabled: !entries.length,
+        disabled: !live || !entries.length,
         run: () => void deleteEntries(server, entries),
       },
       { kind: "separator" },
@@ -222,7 +232,19 @@ export function RemoteHostView() {
           {tree.root}
         </div>
       )}
-      {tree.error ? (
+      {tree.cached && roots && (
+        <div className={styles.cachedStatus} role="status" data-remote-cached>
+          <span className={styles.cachedText} title={cachedText}>
+            {cachedText}
+          </span>
+          {tree.error && (
+            <Button size="small" title={tree.error} onClick={() => void ensureRoot(server, true)}>
+              <T>Retry</T>
+            </Button>
+          )}
+        </div>
+      )}
+      {tree.error && !(tree.cached && roots) ? (
         <div className={styles.viewError}>
           <span className={styles.error}>{tree.error}</span>
           <Button size="small" onClick={() => void ensureRoot(server, true)}>
