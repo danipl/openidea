@@ -6001,5 +6001,6 @@
   "{done}/{total} steps": "{done}/{total} steps",
   "Cached from {time} · Connecting…": "Cached from {time} · Connecting…",
   "Cached from {time} · Refreshing…": "Cached from {time} · Refreshing…",
-  "Opens when connected": "Opens when connected"
+  "Opens when connected": "Opens when connected",
+  "Cached from {time} · Not connected": "Cached from {time} · Not connected"
 }

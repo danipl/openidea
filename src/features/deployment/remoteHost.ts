@@ -10,12 +10,13 @@ import { promptInput } from "@/workbench/inputDialogs";
 import { confirm } from "@/workbench/messages";
 import { downloadPaths, downloadRemoteInto, openComparison, showReport } from "./actions";
 import { joinRemote, localPathForRemote, remoteName, remoteParent } from "./model";
+import { cachedState, readCache } from "./remoteCache";
 import { withSsh } from "./ssh";
-import { EMPTY_TREE, patchTree, useDeployment } from "./store";
+import { EMPTY_TREE, patchTree, useDeployment, type RemoteTreeState } from "./store";
 
 const errorText = (e: unknown) => txTemplate(e instanceof Error ? e.message : String(e));
 
-const sourceKey = (server: DeploymentServerValid) =>
+export const sourceKey = (server: DeploymentServerValid) =>
   JSON.stringify([deploymentConnection(server), server.rootPath, server.mappings, useProject.getState().project?.root]);
 
 const tree = (server: string) => useDeployment.getState().trees[server] ?? EMPTY_TREE;
@@ -26,6 +27,24 @@ function sortEntries(entries: RemoteEntry[]): RemoteEntry[] {
 
 function fail(title: string, e: unknown) {
   notifications().notify({ level: "error", title, body: errorText(e), group: "tools", key: "deployment.remoteHost" });
+}
+
+/** Whether the tree shows the server's cached listings: changes wait for the live tree. */
+const isCached = (server: DeploymentServerValid) => tree(server.id).cached !== null;
+
+/** Resolves once the tree is live (true), or false when the connection failed meanwhile. */
+function whenLive(server: string): Promise<boolean> {
+  const settled = (t: RemoteTreeState) => (t.cached === null ? true : t.error !== null ? false : null);
+  const now = settled(tree(server));
+  if (now !== null) return Promise.resolve(now);
+  return new Promise((resolve) => {
+    const unsubscribe = useDeployment.subscribe((s) => {
+      const result = settled(s.trees[server] ?? EMPTY_TREE);
+      if (result === null) return;
+      unsubscribe();
+      resolve(result);
+    });
+  });
 }
 
 export async function loadFolder(server: DeploymentServerValid, path: string) {
@@ -48,22 +67,60 @@ export async function loadFolder(server: DeploymentServerValid, path: string) {
   }
 }
 
-/** Resolves the server root and mappings, then lists the root. */
-export async function ensureRoot(server: DeploymentServerValid, force = false) {
+const connecting = new Map<string, Promise<void>>();
+
+/**
+ * Resolves the server root and mappings, then lists the root. While the server connects, a tree
+ * cached in an earlier session shows at once; once connected, its folders are read again in one
+ * batch and replaced in place (a different root drops it).
+ */
+export function ensureRoot(server: DeploymentServerValid, force = false): Promise<void> {
+  const key = `${server.id}\0${sourceKey(server)}`;
+  const running = connecting.get(key);
+  if (running && !force) return running;
+  const run = connect(server, force).finally(() => {
+    if (connecting.get(key) === run) connecting.delete(key);
+  });
+  connecting.set(key, run);
+  return run;
+}
+
+async function connect(server: DeploymentServerValid, force: boolean) {
   const source = sourceKey(server);
   if (tree(server.id).source !== source) patchTree(server.id, { ...EMPTY_TREE, source });
   const current = tree(server.id);
-  if (current.root && !force && current.listings[current.root]) return;
+  if (current.root && !force && current.listings[current.root] && !current.cached) return;
   patchTree(server.id, { error: null });
+  const seed = current.root
+    ? Promise.resolve()
+    : readCache(server.id, source).then((cache) => {
+        const t = tree(server.id);
+        if (cache && t.source === source && !t.root) patchTree(server.id, cachedState(cache));
+      });
   try {
-    const resolved =
-      current.root && !force
-        ? { root: current.root, mappings: current.mappings }
-        : await withSsh(deploymentSecretKey(server), () => call(commands.deployServerRoot(server.id)));
+    const resolving =
+      current.root && !force && !current.cached
+        ? Promise.resolve({ root: current.root, mappings: current.mappings })
+        : withSsh(deploymentSecretKey(server), () => call(commands.deployServerRoot(server.id)));
+    const [resolved] = await Promise.all([resolving, seed]);
     if (tree(server.id).source !== source) return;
+    const shown = tree(server.id);
+    if (shown.cached && shown.root !== resolved.root) {
+      // The server's root moved since the cache was saved: start over from the live root.
+      patchTree(server.id, { ...EMPTY_TREE, source, ...resolved });
+      await loadFolder(server, resolved.root);
+      return;
+    }
     patchTree(server.id, resolved);
-    await loadFolder(server, resolved.root);
+    if (!shown.cached) {
+      await loadFolder(server, resolved.root);
+      return;
+    }
+    await Promise.all(Object.keys(shown.listings).map((p) => loadFolder(server, p)));
+    const after = tree(server.id);
+    if (after.source === source && !after.error) patchTree(server.id, { cached: null });
   } catch (e) {
+    await seed;
     if (tree(server.id).source !== source) return;
     patchTree(server.id, { error: errorText(e) });
   }
@@ -72,13 +129,15 @@ export async function ensureRoot(server: DeploymentServerValid, force = false) {
 /** Reloads the root and the expanded folders. */
 export async function refreshAll(server: DeploymentServerValid) {
   const t = tree(server.id);
-  if (!t.root || t.source !== sourceKey(server)) return ensureRoot(server, true);
-  patchTree(server.id, { listings: {}, folderErrors: {}, error: null });
+  if (!t.root || t.source !== sourceKey(server) || t.cached) return ensureRoot(server, true);
+  // Read again in place: the rows stay while each folder's new listing replaces its old one.
+  patchTree(server.id, { error: null });
   await loadFolder(server, t.root);
   await Promise.all([...t.expanded].map((p) => loadFolder(server, p)));
 }
 
 export async function openRemote(server: DeploymentServerValid, entry: RemoteEntry) {
+  if (!(await whenLive(server.id))) return;
   try {
     const local = await withSsh(deploymentSecretKey(server), () =>
       call(commands.remoteOpen(deploymentConnection(server), entry.path)),
@@ -90,6 +149,7 @@ export async function openRemote(server: DeploymentServerValid, entry: RemoteEnt
 }
 
 export async function newFolder(server: DeploymentServerValid, parent: string) {
+  if (isCached(server)) return;
   const name = await promptInput({
     title: "New Folder",
     label: "Name:",
@@ -108,6 +168,7 @@ export async function newFolder(server: DeploymentServerValid, parent: string) {
 }
 
 export async function renameEntry(server: DeploymentServerValid, entry: RemoteEntry) {
+  if (isCached(server)) return;
   const name = await promptInput({
     title: "Rename",
     label: "New name:",
@@ -127,7 +188,7 @@ export async function renameEntry(server: DeploymentServerValid, entry: RemoteEn
 }
 
 export async function deleteEntries(server: DeploymentServerValid, entries: RemoteEntry[]) {
-  if (!entries.length) return;
+  if (!entries.length || isCached(server)) return;
   const ok = await confirm({
     title: "Delete",
     message: txTemplate(
@@ -203,7 +264,7 @@ export async function syncWithLocal(server: DeploymentServerValid, path: string)
 /** Download to…: the entries into a chosen local folder (the Project view's selected folder, or
  *  the project root, preselected), without the server path above them. */
 export async function downloadTo(server: DeploymentServerValid, entries: RemoteEntry[]) {
-  if (!entries.length) return;
+  if (!entries.length || !(await whenLive(server.id))) return;
   const target = await choosePath({
     directory: true,
     title: tx("Download to"),
@@ -231,7 +292,7 @@ export const copyRemotePath = (entry: RemoteEntry) => void copyText(entry.path);
 
 /** Ad-hoc uploads deliberately do not consult project mappings or deployment exclusions. */
 export async function uploadLocalInto(server: DeploymentServerValid, paths: string[], target: string) {
-  if (!paths.length) return;
+  if (!paths.length || isCached(server)) return;
   const connection = deploymentConnection(server);
   const source = sourceKey(server);
   let started = false;
