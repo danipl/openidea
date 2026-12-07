@@ -5998,5 +5998,8 @@
   "Checkout failed": "Checkout failed",
   "Clone failed": "Clone failed",
   "Cloned {name}": "Cloned {name}",
-  "{done}/{total} steps": "{done}/{total} steps"
+  "{done}/{total} steps": "{done}/{total} steps",
+  "Cached from {time} · Connecting…": "Cached from {time} · Connecting…",
+  "Cached from {time} · Refreshing…": "Cached from {time} · Refreshing…",
+  "Opens when connected": "Opens when connected"
 }

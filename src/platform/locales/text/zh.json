@@ -12884,5 +12884,8 @@
   "Checkout failed": "签出失败",
   "Clone failed": "克隆失败",
   "Cloned {name}": "已克隆 {name}",
-  "{done}/{total} steps": "{done}/{total} 步"
+  "{done}/{total} steps": "{done}/{total} 步",
+  "Cached from {time} · Connecting…": "缓存于 {time} · 正在连接…",
+  "Cached from {time} · Refreshing…": "缓存于 {time} · 正在刷新…",
+  "Opens when connected": "连接后打开"
 }
