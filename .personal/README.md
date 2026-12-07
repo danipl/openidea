@@ -2,7 +2,9 @@
 
 `main` mirrors upstream `l0ng-ai/openidea`. `dani/main` is `main` plus files that are only for this
 machine and this workflow: the `Makefile` (setup, dogfood builds), `.agents/sdlc.yaml` (gsdlc skills),
-`.agents/plans/` (ticket plans) and `openspec/`. It is never part of a PR.
+`.agents/plans/` (ticket plans) and `openspec/`. It is never part of a PR. Features not yet in upstream
+are merged into it to use them locally (`make dogfood`); the "Fork workflow" section at the top of
+`AGENTS.md` (on this branch only) tells agents the rules.
 
 ## Layout
 

@@ -7,7 +7,7 @@
 #   make doctor     show which tool versions make will use
 #   make link       show the dani/main files in a worktree:  make link TO=<worktree>
 #   make hooks      link every new worktree automatically (again after pnpm install)
-#   make sync       rebase dani/main on origin/main and push it to the fork
+#   make sync       sync the fork's main from upstream, rebase dani/main on it, push dani/main
 
 # The dani/main checkout this Makefile lives in (also when it is a symlink in another worktree).
 PERSONAL := $(patsubst %/,%,$(dir $(realpath $(firstword $(MAKEFILE_LIST)))))
@@ -82,6 +82,7 @@ hooks:
 
 sync:
 	@test -z "$$(git -C "$(PERSONAL)" status --porcelain)" || { echo "dani/main has uncommitted changes in $(PERSONAL)"; exit 1; }
+	gh repo sync danipl/openidea --branch main
 	git -C "$(PERSONAL)" fetch origin
 	git -C "$(PERSONAL)" rebase origin/main
 	git -C "$(PERSONAL)" push --force-with-lease origin dani/main

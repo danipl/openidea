@@ -5,6 +5,21 @@ Visual style: rounded content islands on a grey frame, low-contrast greys, one c
 Islands Light is the default theme. `src/styles/tokens.css` is the source of truth for colours
 and metrics; `DESIGN.md` and `PRODUCT.md` describe the design system and who the product is for.
 
+## Fork workflow: `dani/main` (this section exists only on the fork's `dani/main`)
+
+This repository is the fork `danipl/openidea`. `main` mirrors upstream `l0ng-ai/openidea`.
+`dani/main` (worktree `~/workspace/community/openidea-personal`) is upstream `main` plus the owner's
+personal files (`.personal/README.md`) plus features not yet in upstream, so they can be used locally.
+
+1. Develop each feature on its own branch from `origin/main`. Open the upstream PR from that branch.
+   Never open a PR from `dani/main`, and never commit personal files to a feature branch.
+2. To preview a feature before upstream has it, merge its branch into `dani/main`, then build the
+   local app there with `make dogfood`. Push `dani/main` to the fork only when the owner asks.
+3. Once upstream `main` contains the feature, update `dani/main` with `make sync`: it syncs the fork's
+   `main` from upstream, then rebases `dani/main` on it, so the feature now comes from upstream.
+   Commits that upstream took unchanged drop out. If the rebase stops on a commit of a feature that
+   upstream merged in another form, `git rebase --skip` it.
+
 ## Layout
 
 - `crates/ide-*` — backend crates; one domain each. Depend on `ide-core` for shared
