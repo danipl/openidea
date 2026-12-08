@@ -59,6 +59,9 @@ deps: pnpm
 
 dogfood: doctor
 	$(PNPM) dogfood:local
+	@# The install copied the app to /Applications; drop the build copy so Spotlight lists it once.
+	@target=$$($(CARGO) metadata --format-version 1 --no-deps | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p'); \
+	  if [ "$$(uname)" = Darwin ] && [ -n "$$target" ]; then rm -rf "$$target/release/bundle/macos/openidea_dogfood.app"; fi
 
 dogfood-build: doctor
 	$(PNPM) dogfood:local --build-only
